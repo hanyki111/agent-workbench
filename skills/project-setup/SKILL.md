@@ -13,6 +13,7 @@ instruction files. A new project is the case where everything is missing, so the
 | Memory Tool | knowledge base (`.memory/` by default), `.memory-tool.yml`, `mt-*` skills in `.claude/skills/` and `.agents/skills/`, `<base>/templates/CLAUDE.md.template` | `python -m memory_tool init` (alias `minit`); `minit --update-all` refreshes skills in an existing project |
 | Goal Loop | `.goal-loop/` journal, `goal-loop` and `goal-loop-planning` skills in `.claude/skills/` and `.agents/skills/`, the shared `## Goal Loop` section in `AGENTS.md` | `goal-loop project-init . --agents claude,codex --judge <judge>` |
 | grill-me / grilling | Plan interview skills | This plugin (Claude Code); `scripts/workbench.py install-codex` (Codex) |
+| project-knowledge | Codebase overview, lookup, maintenance and audit | This plugin (Claude Code); `scripts/workbench.py install-codex` (Codex) |
 | Instructions | `AGENTS.md` with the always-on rules; `CLAUDE.md` that imports it | This skill (step 3.4) |
 
 Both tools stay standalone. This skill calls their installers and reads their templates in the project; it never keeps copies of them, so a tool update reaches projects through the tool itself.
@@ -55,6 +56,8 @@ python <this skill's folder>/scripts/workbench.py diagnose <project root>
 
 Then check what the script cannot judge:
 
+- **Module coverage:** follow the read-only audit in [project-knowledge](../project-knowledge/SKILL.md) even if files exist. For a missing base inspect code and existing docs only. Include proposed overview, corrections and the instruction change below in the action table. Check skill availability for each agent, especially after plugin upgrades.
+
 - **Skill copies:** the `copies` rows compare each project copy with the installed tool's template. A copy that differs is either older or edited by someone. Check the file's history (`git log -p -- <file>`): if only tool updates touched it, propose refreshing it (Memory Tool: `minit --update-all`; Goal Loop: run `project-init` again, which replaces copies that match any version it shipped). If someone edited it, show the difference and let the user choose.
 - **CLI version:** if the PATH `goal-loop` differs from the development checkout, check that the checkout's work is pushed (`git status -sb` shows no `ahead`), then suggest `python -m pipx reinstall goal-loop-tool`. `pipx upgrade` may do nothing because the version does not change.
 - **Instruction files:** read `CLAUDE.md` and `AGENTS.md` whole and classify every block as in step 3.4. Report the line counts, the layout (which file is the source, whether `CLAUDE.md` imports `AGENTS.md`), and how many lines each class holds.
@@ -74,7 +77,7 @@ Ask everything in one message, with a recommended answer for each:
 
 ## 3. Apply, in this order
 
-1. **Memory Tool:** if missing, `python -m memory_tool init [--base <name>]`. If present but its skills are missing or old (no `mt-record`, an `mt-record` without the question-session rule from memory_tool 1.10.1, or a `.claude/guidelines.md` left over), `python -m memory_tool init --update-all` after approval. Either way the skills land in `.claude/skills/` and `.agents/skills/`.
+1. **Memory Tool:** if missing, `python -m memory_tool init [--base <name>]`. If present but its skills are missing or old (no `mt-record` or `mt-dev-knowledge`, an `mt-record` without the question-session rule from memory_tool 1.10.1, or a `.claude/guidelines.md` left over), `python -m memory_tool init --update-all` after approval. Either way the skills land in `.claude/skills/` and `.agents/skills/`.
 2. **`.gitignore`:** add the knowledge base folder only if the user chose to exclude it.
 3. **Retire the managed note:** earlier versions of this skill added a `project-setup` block (no recording during question rounds) to `AGENTS.md` or `CLAUDE.md`. That rule now lives in `mt-record` (memory_tool 1.10.1 and later) and in `grill-me`, so no new block is added. If a block exists and the project's `mt-record` copy has the rule, propose removing the block. If the copy is older, propose `python -m memory_tool init --update-all` first (step 3.1), then removing it; removing it before that would leave the project without the rule.
 4. **Tidy into the layout** (if approved). This comes before Goal Loop, because `project-init` reads the layout to decide where its section goes. Write `CLAUDE.md` as:
@@ -86,6 +89,12 @@ Ask everything in one message, with a recommended answer for each:
    and build `AGENTS.md` from:
    - the project's own rules and facts that are already there (kept in the user's wording);
    - the Memory Tool rules from `<base>/templates/CLAUDE.md.template` (its `## Memory Tool` section), adjusted where the project already says otherwise, such as its recording rule.
+
+   Keep the template's development-knowledge rule: at development milestones the agent uses `mt-dev-knowledge` to decide whether reusable findings need documentation and writes or updates it as part of the task. Personal reflection and user-authored writing use `mt-write`. An older template without this rule needs a Memory Tool update before its instructions are copied.
+
+   For code projects include this rule once alongside the Memory Tool rules in the proposed diff, preserving equivalent local wording. Ensure the skill is available to the agents in use or flag the missing installation.
+
+   > Use `project-knowledge` before implementation to read relevant Memory Tool modules and before completion to check them against the changes. Maintain the overview from the first working flow, update affected explanations and report what changed or why no update was needed.
 
    The Goal Loop section is not written here; step 3.5 adds it. Hand-written Goal Loop rules with `goal-loop` or `goal-loop-judge` commands duplicate that section: remove them, and keep only the project facts they hold (for example a judging rule in `.goal-loop/judging.json`) in a sentence without commands. Remove an older generated section from `CLAUDE.md` too.
 
@@ -108,7 +117,8 @@ Ask everything in one message, with a recommended answer for each:
 
 5. **Goal Loop:** `goal-loop project-init . --agents claude,codex --judge <judge>` (an umbrella project adds `--skills-only`). Check that `instructions_layout` reports the `AGENTS.md` layout and that the section names both agents. Report every `agent_files` entry whose status is not `unchanged`, and every `warnings` entry: `replaced` is an unedited older skill copy brought up to date; `kept` is a copy someone edited (show the difference and let the user choose). A section that was skipped is explained in `warnings` with file and line; when hand-written commands remain, go back to step 3.4 or show the user those lines.
 6. **Codex user-level skills:** run `python <this skill's folder>/scripts/workbench.py install-codex` once per machine (`--force` replaces copies that differ).
-7. **Umbrella link** (if configured and approved): the project needs an Aim of its own first; if it has none, stop here and tell the user to link later. Otherwise, with approval for each command, run inside the umbrella folder:
+   **Project knowledge:** apply approved overview and module repairs with [project-knowledge](../project-knowledge/SKILL.md). Verify the resulting paths and report remaining gaps. Skip this for non-code vaults.
+7. **Umbrella link** (if configured and approved): the project needs an Aim of its own first; if it has none, defer the link and continue verification. Otherwise, with approval for each command, run inside the umbrella folder:
 
    ```bash
    goal-loop aim-create "<project name>" --parent <parent_aim>

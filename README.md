@@ -8,6 +8,7 @@
 | 스킬 | 하는 일 |
 |:---|:---|
 | `project-setup` | 프로젝트 하나를 진단하고, 사용자가 승인한 항목만 설치합니다. 새 프로젝트와 기존 프로젝트에 같은 절차를 씁니다. |
+| `project-knowledge` | 코드의 주요 흐름과 제약을 Module에 정리하고, 개발 전후에 관련 문서를 읽고 갱신합니다. 기존 프로젝트의 누락과 오류도 점검합니다. |
 | `grill-me` | 계획이나 결정을 질문으로 검증하는 입구입니다(`/agent-workbench:grill-me`). Goal Loop에 기록할 계획이면 `goal-loop-planning`의 질문을 함께 쓰고, 끝에 Goal Loop 기록 초안을 보여 줍니다. |
 | `grilling` | `grill-me`가 따르는 질문 방식입니다. [mattpocock/skills](https://github.com/mattpocock/skills)의 원본을 그대로 포함합니다(MIT, [THIRD_PARTY.md](THIRD_PARTY.md)). |
 
@@ -43,6 +44,14 @@ python skills/project-setup/scripts/workbench.py install-codex
 ```bash
 python skills/project-setup/scripts/workbench.py diagnose <프로젝트 폴더>
 ```
+
+## 기존 프로젝트에 적용하기
+
+플러그인을 업데이트한 뒤 Codex는 위의 `install-codex`도 다시 실행합니다. `kept`로 표시된 기존 스킬은 그대로 남습니다. 특히 `project-setup`의 변경 내용을 비교하고 로컬 수정을 보존한 뒤 갱신하세요. `--force`는 이 플러그인의 모든 Codex 스킬 사본을 교체합니다.
+
+프로젝트마다 `project-setup`을 다시 실행해 초기 문서 작성과 `AGENTS.md` 규칙 추가를 선택합니다. 빈 프로젝트에서는 첫 기능이 동작할 때 개요를 만듭니다. 이후 개발 에이전트는 구현 전에 관련 문서를 읽고, 완료할 때 변경한 문서나 갱신이 필요 없었던 이유를 알립니다.
+
+문서만 점검하려면 `/agent-workbench:project-knowledge`에 “코드와 모듈을 비교해서 누락과 오류만 보고해 줘”라고 요청합니다. CLI의 `diagnose`는 파일 수와 지침 유무를 확인합니다. 실제 내용은 스킬이 코드와 테스트를 대조해 판단합니다.
 
 ## 설계 원칙
 

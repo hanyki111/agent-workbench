@@ -20,8 +20,8 @@ from pathlib import Path
 
 SKILLS_DIR = Path(__file__).resolve().parents[2]  # <plugin>/skills
 CONFIG_PATH = Path.home() / ".agent-workbench.toml"
-MT_SKILLS = ("mt-record", "mt-write", "mt-publish", "mt-master-module")
-GRILL_SKILLS = ("grill-me", "grilling")
+MT_SKILLS = ("mt-record", "mt-dev-knowledge", "mt-write", "mt-publish", "mt-master-module")
+WORKBENCH_SKILLS = ("grill-me", "grilling", "project-knowledge")
 GOAL_LOOP_SKILLS = ("goal-loop", "goal-loop-planning")
 GOAL_LOOP_MARK = "<!-- goal-loop:begin"
 SETUP_MARK = "<!-- project-setup:begin"
@@ -96,13 +96,19 @@ def goal_loop_pairs(config: dict) -> dict[str, dict[str, Path]] | None:
     return None
 
 
-def plugin_installed() -> bool:
-    """Whether Claude Code lists this plugin as installed for the user."""
+def plugin_skills() -> set[str]:
+    """Check the installed version, which may predate a bundled skill."""
     path = Path.home() / ".claude/plugins/installed_plugins.json"
     try:
-        return "agent-workbench@" in path.read_text(encoding="utf-8")
-    except OSError:
-        return False
+        plugins = json.loads(path.read_text(encoding="utf-8")).get("plugins", {})
+    except (OSError, ValueError):
+        return set()
+    return {
+        name for key, installs in plugins.items() if key.startswith("agent-workbench@")
+        for entry in installs if entry.get("scope") == "user" and entry.get("installPath")
+        for name in WORKBENCH_SKILLS
+        if (Path(entry["installPath"]) / "skills" / name / "SKILL.md").is_file()
+    }
 
 
 def memory_base(root: Path) -> tuple[str, bool]:
@@ -114,6 +120,16 @@ def memory_base(root: Path) -> tuple[str, bool]:
             if key.strip() == "base":
                 return value.strip().strip("\"'") or ".memory", True
     return os.environ.get("MEMORY_TOOL_BASE", ".memory"), False
+
+
+def module_count(base: Path) -> int:
+    """Inventory only. An agent checks coverage and accuracy against the code."""
+    modules = base / "modules"
+    return sum(
+        1 for path in modules.rglob("*.md")
+        if "archive" not in (part.casefold() for part in path.relative_to(modules).parts[:-1])
+        and path.name.casefold() != "_index.md" and path.is_file() and path.stat().st_size
+    )
 
 
 def diagnose(root: Path, config: dict) -> list[dict]:
@@ -210,9 +226,18 @@ def diagnose(root: Path, config: dict) -> list[dict]:
         detail = "retire: mt-record has the rule" if has_question_rule else "retire after minit --update-all (mt-record lacks the rule)"
         add("instructions", "project-setup note", False, detail)
 
+    if memory:
+        count = module_count(root / base)
+        add("knowledge", "active module files", None if count else False,
+            f"{count} in {base}/modules (excluding archive, _index.md and empty files); "
+            + ("review coverage and accuracy" if count else "check for code to document"))
+        add("knowledge", "AGENTS.md mentions project-knowledge", "project-knowledge" in agents,
+            "verify lookup before edits and review before completion")
+
     # User-level skills
-    plugin = plugin_installed()
-    for name in GRILL_SKILLS:
+    bundled = plugin_skills()
+    for name in WORKBENCH_SKILLS:
+        plugin = name in bundled
         user_copy = (Path.home() / ".claude/skills" / name / "SKILL.md").is_file()
         detail = "from the agent-workbench plugin" if plugin else ""
         if plugin and user_copy:
